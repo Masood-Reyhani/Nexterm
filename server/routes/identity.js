@@ -107,7 +107,7 @@ app.post("/:identityId/assign", route({
 
     await createAuditLog({
         accountId: req.user.id,
-        organizationId: null,
+        organizationId: result.organizationId,
         action: AUDIT_ACTIONS.IDENTITY_UPDATE,
         resource: RESOURCE_TYPES.IDENTITY,
         resourceId: Number(req.params.identityId),
