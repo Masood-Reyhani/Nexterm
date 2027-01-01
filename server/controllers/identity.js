@@ -292,7 +292,16 @@ module.exports.assignIdentityToEntries = async (accountId, identityId, entryIds,
     await sequelize.transaction(async transaction => {
         for (const entry of validated) {
             if (uniqueRemoveIds.includes(entry.id)) {
+                const linked = await EntryIdentity.findOne({ where: { entryId: entry.id, identityId }, transaction });
                 await EntryIdentity.destroy({ where: { entryId: entry.id, identityId }, transaction });
+                if (linked?.isDefault) {
+                    const nextDefault = await EntryIdentity.findOne({
+                        where: { entryId: entry.id },
+                        order: [["createdAt", "ASC"]],
+                        transaction,
+                    });
+                    if (nextDefault) await nextDefault.update({ isDefault: true }, { transaction });
+                }
                 continue;
             }
             const existing = await EntryIdentity.findOne({ where: { entryId: entry.id, identityId }, transaction });
