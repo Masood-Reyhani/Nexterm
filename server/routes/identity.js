@@ -99,10 +99,10 @@ app.patch("/:identityId", route({
 app.post("/:identityId/assign", route({
     summary: "Assign identity to multiple servers",
     description: "Adds an existing identity to the selected server entries without removing their other identities.",
-    body: Joi.object({ entryIds: Joi.array().items(Joi.number().integer().positive()).unique().max(500).required() }),
-    returns: message.keys({ assigned: Joi.number().integer().required() }),
+    body: Joi.object({ entryIds: Joi.array().items(Joi.number().integer().positive()).unique().max(500).required(), removeEntryIds: Joi.array().items(Joi.number().integer().positive()).unique().max(500).default([]) }),
+    returns: message.keys({ assigned: Joi.number().integer().required(), unassigned: Joi.number().integer().required() }),
 }), async (req, res) => {
-    const result = await assignIdentityToEntries(req.user.id, Number(req.params.identityId), req.body.entryIds);
+    const result = await assignIdentityToEntries(req.user.id, Number(req.params.identityId), req.body.entryIds, req.body.removeEntryIds);
     if (result?.code) return res.status(result.code).json({ error: result.message });
     res.json({ message: "Identity assigned to selected servers", assigned: result.assigned });
 });
