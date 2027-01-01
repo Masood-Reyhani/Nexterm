@@ -11,6 +11,7 @@ const OrganizationMember = require("../models/OrganizationMember");
 const { Op } = require("sequelize");
 const logger = require("../utils/logger");
 const stateBroadcaster = require("../lib/StateBroadcaster");
+const { getEntryScope } = require("../utils/resourceValidation");
 
 const validateAccess = async (accountId, identity) => {
     if (!identity) return { valid: false, error: { code: 501, message: "Identity does not exist" } };
@@ -78,14 +79,21 @@ module.exports.listIdentities = async (accountId, { transaction = null, withUsag
     
     const ids = [...personal, ...org].map(i => i.id);
     const usedIds = new Set();
+    const entryIdsByIdentity = new Map();
     if (withUsage && ids.length) {
         const where = { identityId: { [Op.in]: ids } };
-        const options = { where, attributes: ["identityId"], group: ["identityId"], raw: true, transaction };
-        const [entryLinks, folderLinks] = await Promise.all([EntryIdentity.findAll(options), FolderIdentityProfile.findAll(options)]);
-        [...entryLinks, ...folderLinks].forEach(row => usedIds.add(row.identityId));
+        const [entryLinks, folderLinks] = await Promise.all([
+            EntryIdentity.findAll({ where, attributes: ["identityId", "entryId"], raw: true, transaction }),
+            FolderIdentityProfile.findAll({ where, attributes: ["identityId"], group: ["identityId"], raw: true, transaction }),
+        ]);
+        entryLinks.forEach(row => {
+            usedIds.add(row.identityId);
+            entryIdsByIdentity.set(row.identityId, [...(entryIdsByIdentity.get(row.identityId) || []), row.entryId]);
+        });
+        folderLinks.forEach(row => usedIds.add(row.identityId));
     }
 
-    const format = (i, scope) => ({ id: i.id, name: i.name, type: i.type, username: i.username, organizationId: i.organizationId, accountId: i.accountId, entryId: i.entryId || null, ...(withUsage ? { inUse: usedIds.has(i.id) } : {}), scope });
+    const format = (i, scope) => ({ id: i.id, name: i.name, type: i.type, username: i.username, organizationId: i.organizationId, accountId: i.accountId, entryId: i.entryId || null, ...(withUsage ? { inUse: usedIds.has(i.id), entryIds: entryIdsByIdentity.get(i.id) || [] } : {}), scope });
     return [...personal.map(i => format(i, 'personal')), ...org.map(i => format(i, 'organization'))];
 };
 
@@ -226,6 +234,66 @@ module.exports.moveIdentityToOrganization = async (accountId, identityId, organi
     stateBroadcaster.broadcast("IDENTITIES", { accountId, organizationId });
 
     return { success: true, identity: { id: identity.id, name: identity.name, type: identity.type, organizationId, accountId: null } };
+};
+
+module.exports.assignIdentityToEntries = async (accountId, identityId, entryIds) => {
+    const identity = await Identity.findByPk(identityId);
+    const check = await validateManageAccess(accountId, identity);
+    if (!check.valid) return check.error;
+    if (!Array.isArray(entryIds) || entryIds.some(id => !Number.isInteger(id) || id <= 0)) {
+        return { code: 400, message: "Server selections must be a list of valid IDs" };
+    }
+
+    const accessible = new Map((await listIdentities(accountId)).map(item => [item.id, item]));
+    const currentIdentity = accessible.get(identity.id);
+    if (!currentIdentity) return { code: 403, message: "Identity is not available to this account" };
+
+    const uniqueIds = [...new Set(entryIds)];
+    const entries = uniqueIds.length ? await Entry.findAll({ where: { id: { [Op.in]: uniqueIds } } }) : [];
+    if (entries.length !== uniqueIds.length) return { code: 404, message: "One or more selected servers no longer exist" };
+
+    const validated = [];
+    for (const entry of entries) {
+        if (entry.type !== "server") return { code: 400, message: "Identities can only be assigned to server entries" };
+        const scope = await getEntryScope(entry);
+        if (scope.organizationId) {
+            if (!(await hasOrganizationPermission(accountId, scope.organizationId, Permission.RESOURCES_MANAGE))) {
+                return { code: 403, message: "You don't have permission to manage servers in this organization" };
+            }
+        } else if (scope.accountId && scope.accountId !== accountId) {
+            return { code: 403, message: "You don't have permission to manage this server" };
+        } else if (!(await hasAccountPermission(accountId, Permission.RESOURCES_MANAGE))) {
+            return { code: 403, message: "You don't have permission to manage servers" };
+        }
+
+        if (currentIdentity.organizationId) {
+            if (scope.organizationId !== currentIdentity.organizationId) {
+                return { code: 403, message: "Organization identities can only be assigned to servers in the same organization" };
+            }
+        } else if (currentIdentity.accountId !== accountId) {
+            return { code: 403, message: "You don't have permission to use this identity" };
+        }
+        if (currentIdentity.entryId && currentIdentity.entryId !== entry.id) {
+            return { code: 400, message: "This identity is limited to another server. Make it global before assigning it in bulk." };
+        }
+        validated.push(entry);
+    }
+
+    await sequelize.transaction(async transaction => {
+        for (const entry of validated) {
+            const existing = await EntryIdentity.findOne({ where: { entryId: entry.id, identityId }, transaction });
+            if (existing) continue;
+            const hasDefault = await EntryIdentity.count({ where: { entryId: entry.id, isDefault: true }, transaction });
+            await EntryIdentity.create({ entryId: entry.id, identityId, isDefault: hasDefault === 0 }, { transaction });
+        }
+    });
+
+    const organizationIds = [...new Set(validated.map(entry => entry.organizationId).filter(Boolean))];
+    for (const organizationId of organizationIds) stateBroadcaster.broadcast("ENTRIES", { accountId, organizationId });
+    if (validated.some(entry => !entry.organizationId)) stateBroadcaster.broadcast("ENTRIES", { accountId });
+    stateBroadcaster.broadcast("IDENTITIES", { accountId, organizationId: identity.organizationId });
+    logger.info("Identity assigned to servers", { identityId, entryIds: uniqueIds, accountId });
+    return { success: true, assigned: uniqueIds.length };
 };
 
 module.exports.getIdentity = async (accountId, identityId) => {
