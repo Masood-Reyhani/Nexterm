@@ -316,7 +316,7 @@ module.exports.assignIdentityToEntries = async (accountId, identityId, entryIds,
     if (validated.some(entry => !entry.organizationId)) stateBroadcaster.broadcast("ENTRIES", { accountId });
     stateBroadcaster.broadcast("IDENTITIES", { accountId, organizationId: identity.organizationId });
     logger.info("Identity assigned to servers", { identityId, entryIds: uniqueIds, accountId });
-    return { success: true, assigned: uniqueIds.length, unassigned: uniqueRemoveIds.length };
+    return { success: true, assigned: uniqueIds.length, unassigned: uniqueRemoveIds.length, organizationId: identity.organizationId || null };
 };
 
 module.exports.getIdentity = async (accountId, identityId) => {
