@@ -97,7 +97,7 @@ export const IdentitiesPage = () => {
             const servers = flattenServers(entries);
             const scoped = identity.organizationId ? servers.filter(server => server.organizationId === identity.organizationId) : servers;
             setAvailableServers(scoped);
-            setSelectedServerIds(scoped.filter(server => (server.identities || []).includes(identity.id)).map(server => server.id));
+            setSelectedServerIds(scoped.filter(server => (server.localIdentities || []).includes(identity.id)).map(server => server.id));
         } catch (error) {
             sendToast(t("common.error"), error.message || "Could not load servers");
             setAssignmentIdentity(null);
@@ -225,7 +225,7 @@ export const IdentitiesPage = () => {
                             <div className="identity-assignment-list">
                                 {availableServers.map(server => (
                                     <label key={server.id} className="identity-assignment-server">
-                                        <input type="checkbox" checked={selectedServerIds.includes(server.id)} disabled={(server.identities || []).includes(assignmentIdentity.id) && !(server.localIdentities || []).includes(assignmentIdentity.id)} onChange={() => toggleServer(server.id)} />
+                                        <input type="checkbox" checked={selectedServerIds.includes(server.id) || ((server.identities || []).includes(assignmentIdentity.id) && !(server.localIdentities || []).includes(assignmentIdentity.id))} disabled={(server.identities || []).includes(assignmentIdentity.id) && !(server.localIdentities || []).includes(assignmentIdentity.id)} onChange={() => toggleServer(server.id)} />
                                         <span>{server.name}</span><small>{(server.identities || []).includes(assignmentIdentity.id) && !(server.localIdentities || []).includes(assignmentIdentity.id) ? "Inherited from folder" : (server.ip || server.protocol || "Server")}</small>
                                     </label>
                                 ))}
