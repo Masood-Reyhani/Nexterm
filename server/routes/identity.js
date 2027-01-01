@@ -104,6 +104,18 @@ app.post("/:identityId/assign", route({
 }), async (req, res) => {
     const result = await assignIdentityToEntries(req.user.id, Number(req.params.identityId), req.body.entryIds, req.body.removeEntryIds);
     if (result?.code) return res.status(result.code).json({ error: result.message });
+
+    await createAuditLog({
+        accountId: req.user.id,
+        organizationId: null,
+        action: AUDIT_ACTIONS.IDENTITY_UPDATE,
+        resource: RESOURCE_TYPES.IDENTITY,
+        resourceId: Number(req.params.identityId),
+        details: { action: "bulk-server-assignment", assigned: result.assigned, unassigned: result.unassigned },
+        ipAddress: req.ip,
+        userAgent: req.headers?.["user-agent"],
+    });
+
     res.json({ message: "Identity assignments updated", assigned: result.assigned, unassigned: result.unassigned });
 });
 
