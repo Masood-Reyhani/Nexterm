@@ -11,7 +11,14 @@ const OrganizationMember = require("../models/OrganizationMember");
 const { Op } = require("sequelize");
 const logger = require("../utils/logger");
 const stateBroadcaster = require("../lib/StateBroadcaster");
-const { getEntryScope } = require("../utils/resourceValidation");
+
+const getAssignmentEntryScope = async (entry) => {
+    if (entry.folderId) {
+        const folder = await Folder.findByPk(entry.folderId);
+        if (folder) return { organizationId: folder.organizationId || null, accountId: folder.accountId || null };
+    }
+    return { organizationId: entry.organizationId || null, accountId: entry.accountId || null };
+};
 
 const validateAccess = async (accountId, identity) => {
     if (!identity) return { valid: false, error: { code: 501, message: "Identity does not exist" } };
@@ -255,7 +262,7 @@ module.exports.assignIdentityToEntries = async (accountId, identityId, entryIds)
     const validated = [];
     for (const entry of entries) {
         if (entry.type !== "server") return { code: 400, message: "Identities can only be assigned to server entries" };
-        const scope = await getEntryScope(entry);
+        const scope = await getAssignmentEntryScope(entry);
         if (scope.organizationId) {
             if (!(await hasOrganizationPermission(accountId, scope.organizationId, Permission.RESOURCES_MANAGE))) {
                 return { code: 403, message: "You don't have permission to manage servers in this organization" };
