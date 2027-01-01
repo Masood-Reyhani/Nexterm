@@ -144,7 +144,7 @@ const challengeOnUntrusted = async (sessionId, connect) => {
         return await connect();
     } catch (error) {
         const result = await raiseChallenge(sessionId, error);
-        if (result === "trusted") return connect();
+        if (result === "trusted") return challengeOnUntrusted(sessionId, connect);
         throw error;
     }
 };
