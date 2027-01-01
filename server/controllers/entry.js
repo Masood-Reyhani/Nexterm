@@ -448,6 +448,7 @@ module.exports.listEntries = async (accountId) => {
             return {
                 ...obj,
                 identities: identities,
+                localIdentities: directIdentityMap.get(entry.id) || [],
                 protocol: config?.protocol,
                 ip: config?.ip,
                 macAddress: config?.macAddress,
