@@ -226,13 +226,7 @@ const runTrusted = async (scope, accountId, acceptFingerprint, fn) => {
     try {
         return await withScope(scope, fn);
     } catch (error) {
-        if (!isUntrustedError(error)) throw error;
-
-        // Trust a previously unseen peer once, then pin its fingerprint. A changed
-        // key remains subject to the existing explicit trust challenge.
-        const existing = await findRecord(scope, error.peer);
-        const firstUse = !existing;
-        if (!firstUse && (!acceptFingerprint || acceptFingerprint !== error.peer.fingerprint)) throw error;
+        if (!isUntrustedError(error) || !acceptFingerprint || acceptFingerprint !== error.peer.fingerprint) throw error;
 
         const accepted = await acceptPeer(scope, error.peer, accountId);
         if (accepted.code) throw Object.assign(new Error(accepted.message), { trustDenied: accepted });
