@@ -203,7 +203,7 @@ export const IdentitiesPage = () => {
                     {filteredIdentities.length > 0 ? (
                             filteredIdentities.map((identity) => <IdentityCard key={identity.id} identity={identity}
                                                                        onEdit={handleEdit}
-                                                                       onDelete={handleDeleteRequest} />)
+                                                                       onDelete={handleDeleteRequest} onAssign={openAssignment} />)
                         ) :
                         <EmptyState icon={mdiKey} title={t("settings.identities.noIdentities")}
                                     description={t("settings.identities.noIdentitiesDescription")} />
@@ -211,6 +211,30 @@ export const IdentitiesPage = () => {
                 </div>
             </div>
 
+            {assignmentIdentity && (
+                <div className="identity-assignment-backdrop" role="presentation" onClick={() => !assignmentLoading && setAssignmentIdentity(null)}>
+                    <div className="identity-assignment-dialog" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
+                        <div className="identity-assignment-header">
+                            <div><h3>Assign {assignmentIdentity.name} to servers</h3><p>Existing server identities will be kept.</p></div>
+                            <Button icon={mdiClose} onClick={() => setAssignmentIdentity(null)} title="Close" />
+                        </div>
+                        {assignmentLoading && availableServers.length === 0 ? <p>Loading servers...</p> : availableServers.length ? (
+                            <div className="identity-assignment-list">
+                                {availableServers.map(server => (
+                                    <label key={server.id} className="identity-assignment-server">
+                                        <input type="checkbox" checked={selectedServerIds.includes(server.id)} onChange={() => toggleServer(server.id)} />
+                                        <span>{server.name}</span><small>{server.ip || server.protocol || "Server"}</small>
+                                    </label>
+                                ))}
+                            </div>
+                        ) : <p>No accessible servers are available in this scope.</p>}
+                        <div className="identity-assignment-actions"><span>{selectedServerIds.length} selected</span>
+                            <Button type="secondary" text="Cancel" onClick={() => setAssignmentIdentity(null)} />
+                            <Button text={assignmentLoading ? "Saving..." : "Save assignments"} disabled={assignmentLoading} onClick={saveAssignments} />
+                        </div>
+                    </div>
+                </div>
+            )}
             <IdentityDialog 
                 open={dialogOpen} 
                 onClose={handleDialogClose} 
