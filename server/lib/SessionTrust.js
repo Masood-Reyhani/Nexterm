@@ -12,7 +12,7 @@ const scopeForSessionEntry = async (entry) => {
     return hostTrust.scopeForEntry(entry);
 };
 
-const raiseChallenge = async (sessionId, error) => {
+const raiseChallenge = async (sessionId, error, { autoTrustNewSsh = true } = {}) => {
     if (!hostTrust.isUntrustedError(error)) return false;
 
     const session = SessionManager.get(sessionId);
@@ -26,7 +26,7 @@ const raiseChallenge = async (sessionId, error) => {
 
     // Automatically trust a first-seen SSH host key once, then pin it. A changed
     // key is never accepted automatically and still requires the normal challenge.
-    if (!session.automated && error.peer.kind === hostTrust.KIND.SSH && view.status === "new") {
+    if (autoTrustNewSsh && !session.automated && error.peer.kind === hostTrust.KIND.SSH && view.status === "new") {
         const accepted = await hostTrust.acceptPeer(scope, error.peer, session.accountId);
         if (accepted.code) {
             error.message = accepted.message;
