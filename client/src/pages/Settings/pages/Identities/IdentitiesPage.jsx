@@ -3,9 +3,9 @@ import { useTranslation } from "react-i18next";
 import { IdentityContext } from "@/common/contexts/IdentityContext.jsx";
 import { UserContext } from "@/common/contexts/UserContext.jsx";
 import { Permission } from "@/common/utils/permissions.js";
-import { deleteRequest, getRequest } from "@/common/utils/RequestUtil.js";
+import { deleteRequest, getRequest, postRequest } from "@/common/utils/RequestUtil.js";
 import { useToast } from "@/common/contexts/ToastContext.jsx";
-import { mdiPlus, mdiTrashCan, mdiPencil, mdiKey, mdiAccount, mdiDomain, mdiLinkOff } from "@mdi/js";
+import { mdiPlus, mdiTrashCan, mdiPencil, mdiKey, mdiAccount, mdiDomain, mdiLinkOff, mdiLink, mdiClose } from "@mdi/js";
 import Icon from "@mdi/react";
 import Button from "@/common/components/Button";
 import SelectBox from "@/common/components/SelectBox";
@@ -15,7 +15,7 @@ import "./styles.sass";
 import { SettingsHeading } from "@/common/components/SettingsDialog/SettingsHeading.jsx";
 import EmptyState from "@/common/components/EmptyState";
 
-export const IdentityCard = ({ identity, onEdit, onDelete }) => {
+export const IdentityCard = ({ identity, onEdit, onDelete, onAssign }) => {
     const { t } = useTranslation();
     
     const getIdentityTypeLabel = (type) => {
@@ -44,6 +44,7 @@ export const IdentityCard = ({ identity, onEdit, onDelete }) => {
                 </div>
             </div>
             <div className="identity-actions">
+                <Button icon={mdiLink} onClick={() => onAssign(identity)} title="Assign to servers" />
                 <Button icon={mdiPencil} onClick={() => onEdit(identity)} title={t("settings.identities.editIdentity")} />
                 <Button type="danger" icon={mdiTrashCan} onClick={() => onDelete(identity)} title={t("settings.identities.deleteIdentity")} />
             </div>
