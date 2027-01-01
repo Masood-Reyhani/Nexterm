@@ -114,7 +114,10 @@ export const IdentitiesPage = () => {
         if (!assignmentIdentity) return;
         setAssignmentLoading(true);
         try {
-            await postRequest("identities/" + assignmentIdentity.id + "/assign", { entryIds: selectedServerIds });
+            const removeEntryIds = availableServers
+                .filter(server => (server.identities || []).includes(assignmentIdentity.id) && !selectedServerIds.includes(server.id))
+                .map(server => server.id);
+            await postRequest("identities/" + assignmentIdentity.id + "/assign", { entryIds: selectedServerIds, removeEntryIds });
             sendToast(t("common.success"), "Identity assigned to selected servers");
             setAssignmentIdentity(null);
             loadIdentities();
