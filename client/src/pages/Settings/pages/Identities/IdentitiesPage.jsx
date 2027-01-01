@@ -64,6 +64,9 @@ export const IdentitiesPage = () => {
     const [organizations, setOrganizations] = useState([]);
     const [selectedScope, setSelectedScope] = useState(null);
     const [assignmentIdentity, setAssignmentIdentity] = useState(null);
+    const [availableServers, setAvailableServers] = useState([]);
+    const [selectedServerIds, setSelectedServerIds] = useState([]);
+    const [assignmentLoading, setAssignmentLoading] = useState(false);
 
     useEffect(() => {
         loadIdentities();
