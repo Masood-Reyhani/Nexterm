@@ -115,7 +115,7 @@ export const IdentitiesPage = () => {
         setAssignmentLoading(true);
         try {
             const removeEntryIds = availableServers
-                .filter(server => (server.identities || []).includes(assignmentIdentity.id) && !selectedServerIds.includes(server.id))
+                .filter(server => (server.localIdentities || []).includes(assignmentIdentity.id) && !selectedServerIds.includes(server.id))
                 .map(server => server.id);
             await postRequest("identities/" + assignmentIdentity.id + "/assign", { entryIds: selectedServerIds, removeEntryIds });
             sendToast(t("common.success"), "Identity assigned to selected servers");
@@ -225,8 +225,8 @@ export const IdentitiesPage = () => {
                             <div className="identity-assignment-list">
                                 {availableServers.map(server => (
                                     <label key={server.id} className="identity-assignment-server">
-                                        <input type="checkbox" checked={selectedServerIds.includes(server.id)} onChange={() => toggleServer(server.id)} />
-                                        <span>{server.name}</span><small>{server.ip || server.protocol || "Server"}</small>
+                                        <input type="checkbox" checked={selectedServerIds.includes(server.id)} disabled={(server.identities || []).includes(assignmentIdentity.id) && !(server.localIdentities || []).includes(assignmentIdentity.id)} onChange={() => toggleServer(server.id)} />
+                                        <span>{server.name}</span><small>{(server.identities || []).includes(assignmentIdentity.id) && !(server.localIdentities || []).includes(assignmentIdentity.id) ? "Inherited from folder" : (server.ip || server.protocol || "Server")}</small>
                                     </label>
                                 ))}
                             </div>
