@@ -81,6 +81,50 @@ export const IdentitiesPage = () => {
         fetchOrganizations();
     }, []);
 
+    const flattenServers = (items, result = []) => {
+        (items || []).forEach(item => {
+            if (item.type === "folder" || item.type === "organization") flattenServers(item.entries, result);
+            else if (item.type === "server") result.push(item);
+        });
+        return result;
+    };
+
+    const openAssignment = async (identity) => {
+        setAssignmentIdentity(identity);
+        setAssignmentLoading(true);
+        try {
+            const entries = await getRequest("entries/list");
+            const servers = flattenServers(entries);
+            const scoped = identity.organizationId ? servers.filter(server => server.organizationId === identity.organizationId) : servers;
+            setAvailableServers(scoped);
+            setSelectedServerIds(scoped.filter(server => (server.identities || []).includes(identity.id)).map(server => server.id));
+        } catch (error) {
+            sendToast(t("common.error"), error.message || "Could not load servers");
+            setAssignmentIdentity(null);
+        } finally {
+            setAssignmentLoading(false);
+        }
+    };
+
+    const toggleServer = (serverId) => setSelectedServerIds(current =>
+        current.includes(serverId) ? current.filter(id => id !== serverId) : [...current, serverId]
+    );
+
+    const saveAssignments = async () => {
+        if (!assignmentIdentity) return;
+        setAssignmentLoading(true);
+        try {
+            await postRequest("identities/" + assignmentIdentity.id + "/assign", { entryIds: selectedServerIds });
+            sendToast(t("common.success"), "Identity assigned to selected servers");
+            setAssignmentIdentity(null);
+            loadIdentities();
+        } catch (error) {
+            sendToast(t("common.error"), error.message || "Could not assign identity");
+        } finally {
+            setAssignmentLoading(false);
+        }
+    };
+
     const scopeOptions = useMemo(() => {
         const options = [
             { value: null, label: t("settings.identities.personal"), icon: mdiAccount },
