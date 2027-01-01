@@ -243,12 +243,13 @@ module.exports.moveIdentityToOrganization = async (accountId, identityId, organi
     return { success: true, identity: { id: identity.id, name: identity.name, type: identity.type, organizationId, accountId: null } };
 };
 
-module.exports.assignIdentityToEntries = async (accountId, identityId, entryIds) => {
+module.exports.assignIdentityToEntries = async (accountId, identityId, entryIds, removeEntryIds = []) => {
     const identity = await Identity.findByPk(identityId);
     const check = await validateManageAccess(accountId, identity);
     if (!check.valid) return check.error;
-    if (!Array.isArray(entryIds) || entryIds.some(id => !Number.isInteger(id) || id <= 0)) {
-        return { code: 400, message: "Server selections must be a list of valid IDs" };
+    if (!Array.isArray(entryIds) || entryIds.some(id => !Number.isInteger(id) || id <= 0)
+        || !Array.isArray(removeEntryIds) || removeEntryIds.some(id => !Number.isInteger(id) || id <= 0)) {
+        return { code: 400, message: "Server selections must be lists of valid IDs" };
     }
 
     const accessible = new Map((await listIdentities(accountId)).map(item => [item.id, item]));
@@ -256,8 +257,10 @@ module.exports.assignIdentityToEntries = async (accountId, identityId, entryIds)
     if (!currentIdentity) return { code: 403, message: "Identity is not available to this account" };
 
     const uniqueIds = [...new Set(entryIds)];
-    const entries = uniqueIds.length ? await Entry.findAll({ where: { id: { [Op.in]: uniqueIds } } }) : [];
-    if (entries.length !== uniqueIds.length) return { code: 404, message: "One or more selected servers no longer exist" };
+    const uniqueRemoveIds = [...new Set(removeEntryIds)].filter(id => !uniqueIds.includes(id));
+    const allIds = [...new Set([...uniqueIds, ...uniqueRemoveIds])];
+    const entries = allIds.length ? await Entry.findAll({ where: { id: { [Op.in]: allIds } } }) : [];
+    if (entries.length !== allIds.length) return { code: 404, message: "One or more selected servers no longer exist" };
 
     const validated = [];
     for (const entry of entries) {
@@ -288,6 +291,10 @@ module.exports.assignIdentityToEntries = async (accountId, identityId, entryIds)
 
     await sequelize.transaction(async transaction => {
         for (const entry of validated) {
+            if (uniqueRemoveIds.includes(entry.id)) {
+                await EntryIdentity.destroy({ where: { entryId: entry.id, identityId }, transaction });
+                continue;
+            }
             const existing = await EntryIdentity.findOne({ where: { entryId: entry.id, identityId }, transaction });
             if (existing) continue;
             const hasDefault = await EntryIdentity.count({ where: { entryId: entry.id, isDefault: true }, transaction });
@@ -300,7 +307,7 @@ module.exports.assignIdentityToEntries = async (accountId, identityId, entryIds)
     if (validated.some(entry => !entry.organizationId)) stateBroadcaster.broadcast("ENTRIES", { accountId });
     stateBroadcaster.broadcast("IDENTITIES", { accountId, organizationId: identity.organizationId });
     logger.info("Identity assigned to servers", { identityId, entryIds: uniqueIds, accountId });
-    return { success: true, assigned: uniqueIds.length };
+    return { success: true, assigned: uniqueIds.length, unassigned: uniqueRemoveIds.length };
 };
 
 module.exports.getIdentity = async (accountId, identityId) => {
