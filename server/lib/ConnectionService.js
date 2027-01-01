@@ -143,7 +143,7 @@ const challengeOnUntrusted = async (sessionId, connect) => {
     try {
         return await connect();
     } catch (error) {
-        const result = await raiseChallenge(sessionId, error);
+        const result = await raiseChallenge(sessionId, error, { autoTrustNewSsh: false });
         if (result === "trusted") return challengeOnUntrusted(sessionId, connect);
         throw error;
     }
