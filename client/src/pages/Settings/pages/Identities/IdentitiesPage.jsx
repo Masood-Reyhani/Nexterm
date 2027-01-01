@@ -63,6 +63,7 @@ export const IdentitiesPage = () => {
     const [deleteConfirmDialog, setDeleteConfirmDialog] = useState({ open: false, identity: null });
     const [organizations, setOrganizations] = useState([]);
     const [selectedScope, setSelectedScope] = useState(null);
+    const [assignmentIdentity, setAssignmentIdentity] = useState(null);
 
     useEffect(() => {
         loadIdentities();
