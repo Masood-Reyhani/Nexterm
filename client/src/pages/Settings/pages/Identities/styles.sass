@@ -139,3 +139,79 @@
 
       > .empty-state
         grid-column: 1 / -1
+
+
+.identity-assignment-backdrop
+  position: fixed
+  inset: 0
+  z-index: 1000
+  display: flex
+  align-items: center
+  justify-content: center
+  padding: 1rem
+  background: rgba(0, 0, 0, 0.65)
+
+.identity-assignment-dialog
+  display: flex
+  flex-direction: column
+  gap: 1rem
+  width: min(42rem, 100%)
+  max-height: min(80vh, 48rem)
+  padding: 1.25rem
+  overflow: hidden
+  border: 1px solid colors.$dark-gray
+  border-radius: 0.9rem
+  background: colors.$lighter-background
+  color: colors.$white
+
+  p
+    margin: 0.35rem 0 0
+    color: colors.$subtext
+    font-size: 0.85rem
+
+.identity-assignment-header,
+.identity-assignment-actions
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: 0.75rem
+
+  h3
+    margin: 0
+    font-size: 1.05rem
+
+.identity-assignment-list
+  display: flex
+  flex-direction: column
+  gap: 0.35rem
+  overflow-y: auto
+  min-height: 5rem
+
+.identity-assignment-server
+  display: grid
+  grid-template-columns: auto minmax(0, 1fr) auto
+  align-items: center
+  gap: 0.75rem
+  padding: 0.7rem
+  border: 1px solid colors.$dark-gray
+  border-radius: 0.5rem
+  cursor: pointer
+
+  span
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
+
+  small
+    color: colors.$subtext
+
+.identity-assignment-actions
+  justify-content: flex-end
+  flex-wrap: wrap
+  padding-top: 0.5rem
+  border-top: 1px solid colors.$dark-gray
+
+  span
+    margin-right: auto
+    color: colors.$subtext
+    font-size: 0.85rem
