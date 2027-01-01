@@ -143,7 +143,8 @@ const challengeOnUntrusted = async (sessionId, connect) => {
     try {
         return await connect();
     } catch (error) {
-        await raiseChallenge(sessionId, error);
+        const result = await raiseChallenge(sessionId, error);
+        if (result === "trusted") return challengeOnUntrusted(sessionId, connect);
         throw error;
     }
 };
@@ -588,7 +589,7 @@ const handleUntrustedPeer = async (sessionId, peer) => {
 
     const error = new hostTrust.UntrustedHostError(peer);
     await SessionManager.detachConnection(sessionId);
-    await raiseChallenge(sessionId, error);
+    await raiseChallenge(sessionId, error, { autoTrustNewSsh: false });
 
     if (!SessionManager.get(sessionId)?.trustChallenge) {
         SessionManager.markFailed(sessionId, error.message);

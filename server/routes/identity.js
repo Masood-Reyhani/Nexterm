@@ -2,7 +2,7 @@ const { Router } = require("express");
 const Joi = require("joi");
 const { route } = require("../utils/route");
 const { objectList, message, created } = require("../validations/common");
-const { listIdentities, createIdentity, deleteIdentity, updateIdentity, moveIdentityToOrganization } = require("../controllers/identity");
+const { listIdentities, createIdentity, deleteIdentity, updateIdentity, moveIdentityToOrganization, assignIdentityToEntries } = require("../controllers/identity");
 const { createIdentityValidation, updateIdentityValidation, moveIdentityValidation } = require("../validations/identity");
 const { createAuditLog, AUDIT_ACTIONS, RESOURCE_TYPES } = require("../controllers/audit");
 
@@ -94,6 +94,29 @@ app.patch("/:identityId", route({
     });
 
     res.json({ message: "Identity got successfully edited" });
+});
+
+app.post("/:identityId/assign", route({
+    summary: "Assign identity to multiple servers",
+    description: "Synchronizes the selected identity across the chosen server entries without changing other identities.",
+    body: Joi.object({ entryIds: Joi.array().items(Joi.number().integer().positive()).unique().max(500).required(), removeEntryIds: Joi.array().items(Joi.number().integer().positive()).unique().max(500).default([]) }),
+    returns: message.keys({ assigned: Joi.number().integer().required(), unassigned: Joi.number().integer().required() }),
+}), async (req, res) => {
+    const result = await assignIdentityToEntries(req.user.id, Number(req.params.identityId), req.body.entryIds, req.body.removeEntryIds);
+    if (result?.code) return res.status(result.code).json({ error: result.message });
+
+    await createAuditLog({
+        accountId: req.user.id,
+        organizationId: result.organizationId,
+        action: AUDIT_ACTIONS.IDENTITY_UPDATE,
+        resource: RESOURCE_TYPES.IDENTITY,
+        resourceId: Number(req.params.identityId),
+        details: { action: "bulk-server-assignment", assigned: result.assigned, unassigned: result.unassigned },
+        ipAddress: req.ip,
+        userAgent: req.headers?.["user-agent"],
+    });
+
+    res.json({ message: "Identity assignments updated", assigned: result.assigned, unassigned: result.unassigned });
 });
 
 app.post("/:identityId/move", route({

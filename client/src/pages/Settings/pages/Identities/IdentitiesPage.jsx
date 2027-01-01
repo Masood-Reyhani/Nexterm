@@ -3,9 +3,9 @@ import { useTranslation } from "react-i18next";
 import { IdentityContext } from "@/common/contexts/IdentityContext.jsx";
 import { UserContext } from "@/common/contexts/UserContext.jsx";
 import { Permission } from "@/common/utils/permissions.js";
-import { deleteRequest, getRequest } from "@/common/utils/RequestUtil.js";
+import { deleteRequest, getRequest, postRequest } from "@/common/utils/RequestUtil.js";
 import { useToast } from "@/common/contexts/ToastContext.jsx";
-import { mdiPlus, mdiTrashCan, mdiPencil, mdiKey, mdiAccount, mdiDomain, mdiLinkOff } from "@mdi/js";
+import { mdiPlus, mdiTrashCan, mdiPencil, mdiKey, mdiAccount, mdiDomain, mdiLinkOff, mdiLink, mdiClose } from "@mdi/js";
 import Icon from "@mdi/react";
 import Button from "@/common/components/Button";
 import SelectBox from "@/common/components/SelectBox";
@@ -15,7 +15,7 @@ import "./styles.sass";
 import { SettingsHeading } from "@/common/components/SettingsDialog/SettingsHeading.jsx";
 import EmptyState from "@/common/components/EmptyState";
 
-export const IdentityCard = ({ identity, onEdit, onDelete }) => {
+export const IdentityCard = ({ identity, onEdit, onDelete, onAssign }) => {
     const { t } = useTranslation();
     
     const getIdentityTypeLabel = (type) => {
@@ -44,6 +44,7 @@ export const IdentityCard = ({ identity, onEdit, onDelete }) => {
                 </div>
             </div>
             <div className="identity-actions">
+                <Button icon={mdiLink} onClick={() => onAssign(identity)} title="Assign to servers" />
                 <Button icon={mdiPencil} onClick={() => onEdit(identity)} title={t("settings.identities.editIdentity")} />
                 <Button type="danger" icon={mdiTrashCan} onClick={() => onDelete(identity)} title={t("settings.identities.deleteIdentity")} />
             </div>
@@ -62,6 +63,10 @@ export const IdentitiesPage = () => {
     const [deleteConfirmDialog, setDeleteConfirmDialog] = useState({ open: false, identity: null });
     const [organizations, setOrganizations] = useState([]);
     const [selectedScope, setSelectedScope] = useState(null);
+    const [assignmentIdentity, setAssignmentIdentity] = useState(null);
+    const [availableServers, setAvailableServers] = useState([]);
+    const [selectedServerIds, setSelectedServerIds] = useState([]);
+    const [assignmentLoading, setAssignmentLoading] = useState(false);
 
     useEffect(() => {
         loadIdentities();
@@ -75,6 +80,53 @@ export const IdentitiesPage = () => {
         };
         fetchOrganizations();
     }, []);
+
+    const flattenServers = (items, result = []) => {
+        (items || []).forEach(item => {
+            if (item.type === "folder" || item.type === "organization") flattenServers(item.entries, result);
+            else if (item.type === "server") result.push(item);
+        });
+        return result;
+    };
+
+    const openAssignment = async (identity) => {
+        setAssignmentIdentity(identity);
+        setAssignmentLoading(true);
+        try {
+            const entries = await getRequest("entries/list");
+            const servers = flattenServers(entries);
+            const scoped = identity.organizationId ? servers.filter(server => server.organizationId === identity.organizationId) : servers;
+            setAvailableServers(scoped);
+            setSelectedServerIds(scoped.filter(server => (server.localIdentities || []).includes(identity.id)).map(server => server.id));
+        } catch (error) {
+            sendToast(t("common.error"), error.message || "Could not load servers");
+            setAssignmentIdentity(null);
+        } finally {
+            setAssignmentLoading(false);
+        }
+    };
+
+    const toggleServer = (serverId) => setSelectedServerIds(current =>
+        current.includes(serverId) ? current.filter(id => id !== serverId) : [...current, serverId]
+    );
+
+    const saveAssignments = async () => {
+        if (!assignmentIdentity) return;
+        setAssignmentLoading(true);
+        try {
+            const removeEntryIds = availableServers
+                .filter(server => (server.localIdentities || []).includes(assignmentIdentity.id) && !selectedServerIds.includes(server.id))
+                .map(server => server.id);
+            await postRequest("identities/" + assignmentIdentity.id + "/assign", { entryIds: selectedServerIds, removeEntryIds });
+            sendToast(t("common.success"), "Identity assigned to selected servers");
+            setAssignmentIdentity(null);
+            loadIdentities();
+        } catch (error) {
+            sendToast(t("common.error"), error.message || "Could not assign identity");
+        } finally {
+            setAssignmentLoading(false);
+        }
+    };
 
     const scopeOptions = useMemo(() => {
         const options = [
@@ -154,7 +206,7 @@ export const IdentitiesPage = () => {
                     {filteredIdentities.length > 0 ? (
                             filteredIdentities.map((identity) => <IdentityCard key={identity.id} identity={identity}
                                                                        onEdit={handleEdit}
-                                                                       onDelete={handleDeleteRequest} />)
+                                                                       onDelete={handleDeleteRequest} onAssign={openAssignment} />)
                         ) :
                         <EmptyState icon={mdiKey} title={t("settings.identities.noIdentities")}
                                     description={t("settings.identities.noIdentitiesDescription")} />
@@ -162,6 +214,30 @@ export const IdentitiesPage = () => {
                 </div>
             </div>
 
+            {assignmentIdentity && (
+                <div className="identity-assignment-backdrop" role="presentation" onClick={() => !assignmentLoading && setAssignmentIdentity(null)}>
+                    <div className="identity-assignment-dialog" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}>
+                        <div className="identity-assignment-header">
+                            <div><h3>Assign {assignmentIdentity.name} to servers</h3><p>Existing server identities will be kept.</p></div>
+                            <Button icon={mdiClose} onClick={() => setAssignmentIdentity(null)} title="Close" />
+                        </div>
+                        {assignmentLoading && availableServers.length === 0 ? <p>Loading servers...</p> : availableServers.length ? (
+                            <div className="identity-assignment-list">
+                                {availableServers.map(server => (
+                                    <label key={server.id} className="identity-assignment-server">
+                                        <input type="checkbox" checked={selectedServerIds.includes(server.id) || ((server.identities || []).includes(assignmentIdentity.id) && !(server.localIdentities || []).includes(assignmentIdentity.id))} disabled={(server.identities || []).includes(assignmentIdentity.id) && !(server.localIdentities || []).includes(assignmentIdentity.id)} onChange={() => toggleServer(server.id)} />
+                                        <span>{server.name}</span><small>{(server.identities || []).includes(assignmentIdentity.id) && !(server.localIdentities || []).includes(assignmentIdentity.id) ? "Inherited from folder" : (server.ip || server.protocol || "Server")}</small>
+                                    </label>
+                                ))}
+                            </div>
+                        ) : <p>No accessible servers are available in this scope.</p>}
+                        <div className="identity-assignment-actions"><span>{selectedServerIds.length} selected</span>
+                            <Button type="secondary" text="Cancel" onClick={() => setAssignmentIdentity(null)} />
+                            <Button text={assignmentLoading ? "Saving..." : "Save assignments"} disabled={assignmentLoading} onClick={saveAssignments} />
+                        </div>
+                    </div>
+                </div>
+            )}
             <IdentityDialog 
                 open={dialogOpen} 
                 onClose={handleDialogClose} 

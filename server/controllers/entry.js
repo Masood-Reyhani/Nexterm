@@ -430,7 +430,7 @@ module.exports.listEntries = async (accountId) => {
     };
     rebuildFolderMap(folders);
 
-    const buildEntryObject = (entry, config, identities, tags) => {
+    const buildEntryObject = (entry, config, identities, tags, localIdentities = identities) => {
         const obj = {
             type: entry.type,
             id: entry.id,
@@ -448,6 +448,7 @@ module.exports.listEntries = async (accountId) => {
             return {
                 ...obj,
                 identities: identities,
+                localIdentities,
                 protocol: config?.protocol,
                 ip: config?.ip,
                 macAddress: config?.macAddress,
@@ -475,7 +476,7 @@ module.exports.listEntries = async (accountId) => {
         const identities = [...directIdentityIds, ...inheritance.identities.filter((id) => !directIdentityIds.includes(id))]
             .filter((id) => isIdentityAllowedForScope(accessibleIdentitiesById.get(id), entry.organizationId || null, accountId));
         const tags = tagsMap.get(entry.id) || [];
-        const entryObject = buildEntryObject(entry, { ...inheritance.config, ...localConfig }, identities, tags);
+        const entryObject = buildEntryObject(entry, { ...inheritance.config, ...localConfig }, identities, tags, directIdentityIds.filter(isAllowedIdentity));
 
         if (!entryObject) continue;
 
