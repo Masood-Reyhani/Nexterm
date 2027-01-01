@@ -2,7 +2,7 @@ const { Router } = require("express");
 const Joi = require("joi");
 const { route } = require("../utils/route");
 const { objectList, message, created } = require("../validations/common");
-const { listIdentities, createIdentity, deleteIdentity, updateIdentity, moveIdentityToOrganization } = require("../controllers/identity");
+const { listIdentities, createIdentity, deleteIdentity, updateIdentity, moveIdentityToOrganization, assignIdentityToEntries } = require("../controllers/identity");
 const { createIdentityValidation, updateIdentityValidation, moveIdentityValidation } = require("../validations/identity");
 const { createAuditLog, AUDIT_ACTIONS, RESOURCE_TYPES } = require("../controllers/audit");
 
@@ -94,6 +94,17 @@ app.patch("/:identityId", route({
     });
 
     res.json({ message: "Identity got successfully edited" });
+});
+
+app.post("/:identityId/assign", route({
+    summary: "Assign identity to multiple servers",
+    description: "Adds an existing identity to the selected server entries without removing their other identities.",
+    body: Joi.object({ entryIds: Joi.array().items(Joi.number().integer().positive()).unique().max(500).required() }),
+    returns: message.keys({ assigned: Joi.number().integer().required() }),
+}), async (req, res) => {
+    const result = await assignIdentityToEntries(req.user.id, Number(req.params.identityId), req.body.entryIds);
+    if (result?.code) return res.status(result.code).json({ error: result.message });
+    res.json({ message: "Identity assigned to selected servers", assigned: result.assigned });
 });
 
 app.post("/:identityId/move", route({
